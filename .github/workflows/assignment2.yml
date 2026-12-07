@@ -24,7 +24,7 @@ jobs:
       - name: Build original Apache TVM v0.20.0 on remote runner
         shell: bash
         run: |
-          python -m pip install 'numpy==1.26.4' 'scipy==1.15.2' attrs cloudpickle decorator ml_dtypes psutil tornado typing_extensions cython setuptools
+          python -m pip install 'numpy==1.26.4' 'scipy==1.15.2' attrs cloudpickle decorator ml_dtypes psutil tornado typing_extensions cython setuptools pytest
           git clone --branch v0.20.0 --depth 1 --recursive https://github.com/apache/tvm.git /tmp/tvm-source
           mkdir -p /tmp/tvm
           cp -a /tmp/tvm-source/. /tmp/tvm/
