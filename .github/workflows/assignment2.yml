@@ -14,18 +14,37 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - uses: actions/cache@v4
+        id: tvm-cache
+        with:
+          path: |
+            /tmp/tvm/build/libtvm.so
+            /tmp/tvm/build/libtvm_runtime.so
+          key: tvm-v0.20.0-ubuntu2404-py311-ctypes-v1
       - name: Build original Apache TVM v0.20.0 on remote runner
         shell: bash
         run: |
           python -m pip install 'numpy==1.26.4' 'scipy==1.15.2' attrs cloudpickle decorator ml_dtypes psutil tornado typing_extensions
-          git clone --branch v0.20.0 --depth 1 --recursive https://github.com/apache/tvm.git /tmp/tvm
-          cmake -S /tmp/tvm -B /tmp/tvm/build -DCMAKE_BUILD_TYPE=Release -DUSE_LLVM=OFF -DUSE_CUDA=OFF
-          cmake --build /tmp/tvm/build --parallel 4
+          git clone --branch v0.20.0 --depth 1 --recursive https://github.com/apache/tvm.git /tmp/tvm-source
+          mkdir -p /tmp/tvm
+          cp -a /tmp/tvm-source/. /tmp/tvm/
+          if [ ! -f /tmp/tvm/build/libtvm.so ] || [ ! -f /tmp/tvm/build/libtvm_runtime.so ]; then
+            cmake -S /tmp/tvm -B /tmp/tvm/build -DCMAKE_BUILD_TYPE=Release -DUSE_LLVM=OFF -DUSE_CUDA=OFF
+            cmake --build /tmp/tvm/build --target tvm tvm_runtime --parallel 4
+          fi
           git -C /tmp/tvm rev-parse HEAD | tee tvm-source.txt
+      - uses: actions/cache/save@v4
+        if: steps.tvm-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            /tmp/tvm/build/libtvm.so
+            /tmp/tvm/build/libtvm_runtime.so
+          key: tvm-v0.20.0-ubuntu2404-py311-ctypes-v1
       - name: Compare original reference and replay sampled traces
         shell: bash
         env:
           PYTHONPATH: /tmp/tvm/python:.
+          TVM_FFI: ctypes
         run: python validation/check_schedule.py 2>&1 | tee schedule.log
       - uses: actions/upload-artifact@v4
         if: always()
