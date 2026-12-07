@@ -8,17 +8,24 @@ permissions:
 jobs:
   schedule:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install pinned TVM CPU scheduler
-        run: python -m pip install 'numpy<2' https://github.com/mlc-ai/package/releases/download/v0.9.dev0/mlc_ai_cpu-0.20.0-py3-none-manylinux_2_28_x86_64.whl
+      - name: Build original Apache TVM v0.20.0 on remote runner
+        shell: bash
+        run: |
+          python -m pip install 'numpy==1.26.4' 'scipy==1.15.2' attrs cloudpickle decorator ml_dtypes psutil tornado typing_extensions
+          git clone --branch v0.20.0 --depth 1 --recursive https://github.com/apache/tvm.git /tmp/tvm
+          cmake -S /tmp/tvm -B /tmp/tvm/build -DCMAKE_BUILD_TYPE=Release -DUSE_LLVM=OFF -DUSE_CUDA=OFF
+          cmake --build /tmp/tvm/build --parallel 4
+          git -C /tmp/tvm rev-parse HEAD | tee tvm-source.txt
       - name: Compare original reference and replay sampled traces
+        shell: bash
         env:
-          PYTHONPATH: .
+          PYTHONPATH: /tmp/tvm/python:.
         run: python validation/check_schedule.py 2>&1 | tee schedule.log
       - uses: actions/upload-artifact@v4
         if: always()
@@ -26,4 +33,5 @@ jobs:
           name: assignment2-structure
           path: |
             schedule.log
+            tvm-source.txt
             validation-results/
