@@ -15,7 +15,7 @@ tvm.ir.assert_structural_equal(actual, expected, map_free_vars=True)
 (out / 'manual.py').write_text(sch.mod.script())
 print('Manual schedule matches original reference structurally.')
 mods = set()
-for seed in range(64):
+for seed in range(1, 65):
     candidate = auto_tuning_schedule(tir.Schedule(gemm_relu_add, seed=seed, debug_mask='all'))
     replay = tir.Schedule(gemm_relu_add, debug_mask='all')
     candidate.trace.apply_to_schedule(replay, remove_postproc=False)
