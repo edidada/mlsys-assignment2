@@ -23,12 +23,40 @@ def auto_tuning_schedule(sch: tir.Schedule) -> tir.Schedule:
         The updated schedule of the GeMM + ReLU + add workload.
     """
 
-    """TODO: Your code here"""
-    # NOTE: You may need to set argument `preserve_unit_loops=True`
-    # in `compute_at` and `reverse_compute_at` to make it work
-    # with auto tuning.
-
-    ...
+    # Keep sampled RVs in the split instructions so trace mutation changes
+    # actual tile sizes, rather than just disconnected sampling decisions.
+    reg_x = sch.sample_categorical([4, 8], [0.5, 0.5])
+    reg_y = sch.sample_categorical([4, 8], [0.5, 0.5])
+    tile_k = sch.sample_categorical([16, 32, 64], [1 / 3] * 3)
+    block = sch.get_block("gemm")
+    i, j, k = sch.get_loops(block)
+    bx, tx, ix = sch.split(i, factors=[None, 8, reg_x])
+    by, ty, iy = sch.split(j, factors=[None, 8, reg_y])
+    ko, ki = sch.split(k, factors=[None, tile_k])
+    kr, ik = sch.split(ki, factors=[None, 1])
+    sch.reorder(bx, by, ko, tx, ty, kr, ix, iy, ik)
+    sch.bind(bx, "blockIdx.x")
+    sch.bind(by, "blockIdx.y")
+    sch.bind(tx, "threadIdx.x")
+    sch.bind(ty, "threadIdx.y")
+    shared_a = sch.cache_read(block, 0, "shared")
+    sch.compute_at(shared_a, ko, preserve_unit_loops=True)
+    shared_b = sch.cache_read(block, 1, "shared")
+    sch.compute_at(shared_b, ko, preserve_unit_loops=True)
+    local_a = sch.cache_read(block, 0, "local")
+    sch.compute_at(local_a, kr, preserve_unit_loops=True)
+    local_b = sch.cache_read(block, 1, "local")
+    sch.compute_at(local_b, kr, preserve_unit_loops=True)
+    for stage in (shared_a, shared_b):
+        row, col = sch.get_loops(stage)[-2:]
+        fused = sch.fuse(row, col)
+        _, fy, fx = sch.split(fused, factors=[None, 8, 8])
+        sch.bind(fy, "threadIdx.y")
+        sch.bind(fx, "threadIdx.x")
+    local_write = sch.cache_write(block, 0, "local")
+    sch.reverse_compute_at(local_write, ty, preserve_unit_loops=True)
+    sch.reverse_compute_inline(sch.get_block("add"))
+    sch.reverse_compute_inline(sch.get_block("relu"))
 
     return sch
 

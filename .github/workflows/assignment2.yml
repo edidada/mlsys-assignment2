@@ -1,0 +1,29 @@
+name: Assignment2 schedule structure
+on:
+  push:
+    branches: [edidada/cmu15-442-assignment2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  schedule:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned TVM CPU scheduler
+        run: python -m pip install 'numpy<2' https://github.com/mlc-ai/package/releases/download/v0.9.dev0/mlc_ai_cpu-0.20.0-py3-none-manylinux_2_28_x86_64.whl
+      - name: Compare original reference and replay sampled traces
+        env:
+          PYTHONPATH: .
+        run: python validation/check_schedule.py 2>&1 | tee schedule.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: assignment2-structure
+          path: |
+            schedule.log
+            validation-results/
